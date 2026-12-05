@@ -6,11 +6,16 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.ArrayAdapter;
+import android.widget.TextView;
 import android.widget.Toast;
 import java.util.Locale;
 import java.util.Random;
@@ -51,24 +56,42 @@ public class ConvertCaseActivity extends Activity {
             toChaosCase(original)
         };
 
-        // Show a short preview of each converted option (max 32 chars)
         final String[] displayLabels = new String[5];
         String[] caseNames = {"UPPERCASE", "lowercase", "Title Case", "Sentence case", "ChAoS cAsE"};
         for (int i = 0; i < 5; i++) {
             String preview = convertedOptions[i].replace("\n", " ");
-            if (preview.length() > 28) {
-                preview = preview.substring(0, 28) + "…";
+            if (preview.length() > 30) {
+                preview = preview.substring(0, 30) + "…";
             }
-            displayLabels[i] = caseNames[i] + "   (" + preview + ")";
+            displayLabels[i] = caseNames[i] + "  (" + preview + ")";
         }
 
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+        // Detect system Light vs Dark mode explicitly
+        int nightModeFlags = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        int dialogTheme = (nightModeFlags == Configuration.UI_MODE_NIGHT_YES)
+            ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+            : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+
+        // Custom adapter with smaller 14sp text and compact row height
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(
             this,
             android.R.layout.simple_list_item_1,
             displayLabels
-        );
+        ) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                View view = super.getView(position, convertView, parent);
+                TextView tv = view.findViewById(android.R.id.text1);
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+                int padH = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 20, getResources().getDisplayMetrics());
+                int padV = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 10, getResources().getDisplayMetrics());
+                tv.setPadding(padH, padV, padH, padV);
+                tv.setMinHeight(0);
+                return view;
+            }
+        };
 
-        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog dialog = new AlertDialog.Builder(this, dialogTheme)
             .setTitle("Convert Case")
             .setAdapter(adapter, (d, which) -> {
                 String chosen = convertedOptions[which];
@@ -89,12 +112,11 @@ public class ConvertCaseActivity extends Activity {
             .setOnCancelListener(d -> finish())
             .create();
 
-        // Anchor the dialog neatly at the bottom like a native Android bottom sheet
         Window window = dialog.getWindow();
         if (window != null) {
             WindowManager.LayoutParams params = window.getAttributes();
             params.gravity = Gravity.BOTTOM;
-            params.y = 48; // slight margin above the bottom navigation bar
+            params.y = 48;
             window.setAttributes(params);
         }
 
