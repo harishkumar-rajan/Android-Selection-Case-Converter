@@ -1,4 +1,4 @@
-package com.danielrosehill.selectioncaseconverter;
+package com.danielrosehill.casemenu;
 
 import android.app.Activity;
 import android.app.AlertDialog;
