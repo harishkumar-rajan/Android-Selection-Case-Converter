@@ -1,15 +1,16 @@
 package com.danielrosehill.casemenu;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.Gravity;
-import android.view.View;
-import android.widget.FrameLayout;
-import android.widget.PopupMenu;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.ArrayAdapter;
 import android.widget.Toast;
 import java.util.Locale;
 import java.util.Random;
@@ -31,7 +32,7 @@ public class ConvertCaseActivity extends Activity {
             readOnly = intent.getBooleanExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false);
         } else if (Intent.ACTION_SEND.equals(action)) {
             text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
-            readOnly = true; // Share intents always copy to clipboard
+            readOnly = true;
         }
 
         if (text == null || text.length() == 0) {
@@ -42,60 +43,62 @@ public class ConvertCaseActivity extends Activity {
         final String original = text.toString();
         final boolean shouldCopyToClipboard = !isProcessText || readOnly;
 
-        // Invisible centered anchor so PopupMenu renders like a native floating context menu
-        FrameLayout root = new FrameLayout(this);
-        View anchor = new View(this);
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(1, 1, Gravity.CENTER);
-        root.addView(anchor, params);
-        setContentView(root);
+        final String[] convertedOptions = {
+            original.toUpperCase(Locale.getDefault()),
+            original.toLowerCase(Locale.getDefault()),
+            toTitleCase(original),
+            toSentenceCase(original),
+            toChaosCase(original)
+        };
 
-        anchor.post(() -> {
-            PopupMenu popup = new PopupMenu(this, anchor);
-            popup.getMenu().add(0, 0, 0, "UPPERCASE");
-            popup.getMenu().add(0, 1, 1, "lowercase");
-            popup.getMenu().add(0, 2, 2, "Title Case");
-            popup.getMenu().add(0, 3, 3, "Sentence case");
-            popup.getMenu().add(0, 4, 4, "ChAoS cAsE");
+        // Show a short preview of each converted option (max 32 chars)
+        final String[] displayLabels = new String[5];
+        String[] caseNames = {"UPPERCASE", "lowercase", "Title Case", "Sentence case", "ChAoS cAsE"};
+        for (int i = 0; i < 5; i++) {
+            String preview = convertedOptions[i].replace("\n", " ");
+            if (preview.length() > 28) {
+                preview = preview.substring(0, 28) + "…";
+            }
+            displayLabels[i] = caseNames[i] + "   (" + preview + ")";
+        }
 
-            popup.setOnMenuItemClickListener(item -> {
-                String converted = original;
-                switch (item.getItemId()) {
-                    case 0:
-                        converted = original.toUpperCase(Locale.getDefault());
-                        break;
-                    case 1:
-                        converted = original.toLowerCase(Locale.getDefault());
-                        break;
-                    case 2:
-                        converted = toTitleCase(original);
-                        break;
-                    case 3:
-                        converted = toSentenceCase(original);
-                        break;
-                    case 4:
-                        converted = toChaosCase(original);
-                        break;
-                }
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+            this,
+            android.R.layout.simple_list_item_1,
+            displayLabels
+        );
+
+        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Convert Case")
+            .setAdapter(adapter, (d, which) -> {
+                String chosen = convertedOptions[which];
 
                 if (shouldCopyToClipboard) {
                     ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
                     if (clipboard != null) {
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Converted Text", converted));
-                        Toast.makeText(this, "Copied: " + converted, Toast.LENGTH_SHORT).show();
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Converted Text", chosen));
+                        Toast.makeText(this, "Copied to clipboard", Toast.LENGTH_SHORT).show();
                     }
                 } else {
                     Intent resultIntent = new Intent();
-                    resultIntent.putExtra(Intent.EXTRA_PROCESS_TEXT, converted);
+                    resultIntent.putExtra(Intent.EXTRA_PROCESS_TEXT, chosen);
                     setResult(RESULT_OK, resultIntent);
                 }
-
                 finish();
-                return true;
-            });
+            })
+            .setOnCancelListener(d -> finish())
+            .create();
 
-            popup.setOnDismissListener(menu -> finish());
-            popup.show();
-        });
+        // Anchor the dialog neatly at the bottom like a native Android bottom sheet
+        Window window = dialog.getWindow();
+        if (window != null) {
+            WindowManager.LayoutParams params = window.getAttributes();
+            params.gravity = Gravity.BOTTOM;
+            params.y = 48; // slight margin above the bottom navigation bar
+            window.setAttributes(params);
+        }
+
+        dialog.show();
     }
 
     private String toTitleCase(String input) {
